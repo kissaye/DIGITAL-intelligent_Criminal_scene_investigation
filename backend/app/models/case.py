@@ -200,3 +200,34 @@ class VolumeMeasurement(Base):
     length: Mapped[float] = mapped_column(nullable=False); width: Mapped[float] = mapped_column(nullable=False); height: Mapped[float] = mapped_column(nullable=False); volume: Mapped[float] = mapped_column(nullable=False)
     title: Mapped[str | None] = mapped_column(String(200), nullable=True); description: Mapped[str | None] = mapped_column(Text(), nullable=True); viewer_state: Mapped[dict | None] = mapped_column(JSON(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now()); updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class PlaneAnalysisJob(Base):
+    """Durable Open3D analysis work, deliberately separate from conversion jobs."""
+    __tablename__ = "plane_analysis_jobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    case_version_id: Mapped[str] = mapped_column(ForeignKey("case_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING", index=True)
+    parameters: Mapped[dict] = mapped_column(JSON(), nullable=False)
+    algorithm_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    input_point_count: Mapped[int | None] = mapped_column(BigInteger(), nullable=True)
+    analysis_point_count: Mapped[int | None] = mapped_column(BigInteger(), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    results: Mapped[list["PlaneAnalysisResult"]] = relationship(back_populates="job", cascade="all, delete-orphan")
+
+
+class PlaneAnalysisResult(Base):
+    __tablename__ = "plane_analysis_results"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    job_id: Mapped[str] = mapped_column(ForeignKey("plane_analysis_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    sequence: Mapped[int] = mapped_column(Integer(), nullable=False)
+    equation: Mapped[dict] = mapped_column(JSON(), nullable=False)
+    inlier_count: Mapped[int] = mapped_column(BigInteger(), nullable=False)
+    inlier_ratio: Mapped[float] = mapped_column(nullable=False)
+    boundary_polygon: Mapped[list] = mapped_column(JSON(), nullable=False)
+    bounds: Mapped[dict] = mapped_column(JSON(), nullable=False)
+    job: Mapped[PlaneAnalysisJob] = relationship(back_populates="results")
