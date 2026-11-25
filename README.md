@@ -58,6 +58,12 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/auth/login -ContentT
 
 转换任务通过 Redis + RQ 的 `pointcloud` 队列执行，不会占用 API 进程。Docker Compose 已包含 Redis 与 `worker` 服务；非容器环境需自行启动 Redis 后运行 `rq worker pointcloud`。
 
+### M10.1 平面分析
+
+管理员可对 `READY` 或 `PUBLISHED` 版本提交 `POST /api/v1/case-versions/{versionId}/plane-analyses`，并轮询 `/api/v1/plane-analyses/{analysisId}` 与 `/results`。分析任务独立于转换任务和版本状态，由同一个 Redis/RQ worker 执行。镜像固定 CPU-only 的 `open3d-cpu==0.19.0`（Python 中仍以 `open3d` 导入）；LAS/LAZ 始终先由 PDAL 受控读取、体素降采样，再交给 Open3D RANSAC。`PLANE_ANALYSIS_MAX_INPUT_POINTS`（默认 2,000,000）、`PLANE_ANALYSIS_MAX_POINTS`（250,000）和 `PLANE_ANALYSIS_TIMEOUT_SECONDS`（300）限制资源使用。
+
+结果中的 `boundaryPolygon` 是内点在平面局部坐标的有限四边形，不是三维 AABB；`inlierRatio` 的分母固定为 `ANALYSIS_POINTS`。当前不推断 LAS 坐标单位，响应会明确给出 `coordinateUnit: "UNKNOWN"`，前端不得标称米。
+
 M1 API：`POST /api/v1/cases`、`GET /api/v1/cases`、`GET /api/v1/cases/{caseId}`、`POST /api/v1/cases/{caseId}/files`、`POST /api/v1/cases/{caseId}/versions`、`GET /api/v1/case-versions/{versionId}`、`GET /api/v1/jobs/{jobId}`。上传接口使用表单字段 `upload`。所有创建、上传和转换结果均写入基础审计日志。
 
 ## M2 受控点云浏览

@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     rq_queue_name: str = "pointcloud"
     viewer_token_expire_minutes: int = 15
+    plane_analysis_timeout_seconds: int = 300
+    plane_analysis_max_input_points: int = 2_000_000
+    plane_analysis_max_points: int = 250_000
 
     @property
     def cors_origin_list(self) -> list[str]:

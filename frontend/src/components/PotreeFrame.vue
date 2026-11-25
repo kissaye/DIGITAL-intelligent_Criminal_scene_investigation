@@ -18,6 +18,11 @@ const frame = ref<HTMLIFrameElement>()
 const status = ref('正在初始化 Viewer…')
 const src = computed(() => `/potree-viewer.html?mock=${props.mock ? '1' : '0'}`)
 function send(type: string, payload: Record<string, unknown> = {}) { frame.value?.contentWindow?.postMessage({ source: 'dici-parent', type, ...payload }, window.location.origin) }
+let latestPlaneOverlays: unknown
+function setPlaneOverlays(value: unknown){latestPlaneOverlays=JSON.parse(JSON.stringify(value));send('plane-overlays',{value:latestPlaneOverlays})}
+function restorePlaneOverlays(event:MessageEvent){if(event.source===frame.value?.contentWindow&&event.origin===window.location.origin&&event.data?.source==='dici-potree'&&event.data.type==='loaded'&&latestPlaneOverlays)send('plane-overlays',{value:latestPlaneOverlays})}
+onMounted(()=>window.addEventListener('message',restorePlaneOverlays))
+onBeforeUnmount(()=>window.removeEventListener('message',restorePlaneOverlays))
 function resetView() { send('reset') }
 function startPointPick() { send('pick-point') }
 function startMeasurement() { send('measure') }
@@ -36,7 +41,7 @@ onMounted(() => { window.addEventListener('message', message); frame.value?.addE
 onBeforeUnmount(() => window.removeEventListener('message', message))
 watch(() => props.manifestUrl, load)
 watch(() => [props.masks, props.hidePreview, props.selectedRule], syncMasks, { deep: true })
-defineExpose({ resetView, startPointPick, startMeasurement, startArea, startPolygon, polygonAction, startProfile, profileAction, startVolume, volumeAction, status })
+defineExpose({ setPlaneOverlays, resetView, startPointPick, startMeasurement, startArea, startPolygon, polygonAction, startProfile, profileAction, startVolume, volumeAction, status })
 </script>
 <template><div class="potree-frame"><iframe ref="frame" :src="src" title="Potree 点云浏览器" sandbox="allow-scripts allow-same-origin" /><span class="viewer-status">{{ status }}</span></div></template>
 <style scoped>.potree-frame { position: relative; width: 100%; height: 100%; background: #101827; }.potree-frame iframe { width: 100%; height: 100%; border: 0; }.viewer-status { position: absolute; left: 12px; bottom: 10px; padding: 5px 8px; color: #d7e5f6; background: rgb(8 18 32 / 75%); border-radius: 4px; font-size: 12px; }</style>

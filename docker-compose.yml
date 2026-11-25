@@ -27,6 +27,9 @@ services:
       PDAL_PATH: /opt/conda/bin/pdal
       POTREE_CONVERTER_PATH: /usr/local/bin/PotreeConverter
       RQ_QUEUE_NAME: pointcloud
+      PLANE_ANALYSIS_TIMEOUT_SECONDS: 300
+      PLANE_ANALYSIS_MAX_INPUT_POINTS: 2000000
+      PLANE_ANALYSIS_MAX_POINTS: 250000
     depends_on:
       db:
         condition: service_healthy

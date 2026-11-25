@@ -11,7 +11,7 @@ RUN git clone --branch ${POTREE_VERSION} --depth 1 --recurse-submodules https://
 
 FROM mambaorg/micromamba:2.0.5
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends libtbb12 \
+RUN apt-get update && apt-get install -y --no-install-recommends libtbb12 libx11-6 libgomp1 libgl1 \
     && rm -rf /var/lib/apt/lists/*
 RUN micromamba install -y -n base -c conda-forge python=3.11 pdal=2.8.4 pip \
     && micromamba clean --all --yes

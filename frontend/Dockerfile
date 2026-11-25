@@ -33,4 +33,5 @@ COPY --from=potree /potree/libs/i18next /usr/share/nginx/html/vendor/potree/libs
 COPY --from=potree /potree/libs/jstree /usr/share/nginx/html/vendor/potree/libs/jstree
 COPY --from=potree /potree/libs/other /usr/share/nginx/html/vendor/potree/libs/other
 COPY --from=potree /potree/libs/plasio /usr/share/nginx/html/vendor/potree/libs/plasio
+COPY --from=potree /potree/libs/three.js /usr/share/nginx/html/vendor/potree/libs/three.js
 EXPOSE 80
