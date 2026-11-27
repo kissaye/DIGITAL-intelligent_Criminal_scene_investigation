@@ -31,7 +31,7 @@ def _data(item: PlaneAnalysisJob, db: Session) -> PlaneAnalysisData:
 
 @router.post("/case-versions/{version_id}/plane-analyses", response_model=APIResponse[PlaneAnalysisData], status_code=status.HTTP_202_ACCEPTED)
 def create_plane_analysis(version_id: str, payload: PlaneAnalysisCreate, admin: Annotated[User, Depends(require_admin)], db: Annotated[Session, Depends(get_db)], request_id: Annotated[str, Depends(get_request_id)]):
-    version = _ready(db, version_id)
+    version = _ready(db, version_id, admin)
     params = {"distanceThreshold": payload.distance_threshold, "numIterations": payload.num_iterations, "minInliers": payload.min_inliers, "maxPlanes": payload.max_planes, "voxelSize": payload.voxel_size}
     item = PlaneAnalysisJob(case_version_id=version.id, requested_by_id=admin.id, parameters=params, algorithm_version=ALGORITHM_VERSION, status="PENDING")
     db.add(item); db.flush()
