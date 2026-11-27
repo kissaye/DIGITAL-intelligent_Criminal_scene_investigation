@@ -38,7 +38,7 @@ onBeforeUnmount(() => { if (timer.value) window.clearInterval(timer.value) })
       <el-alert v-if="version?.status === 'PROCESSING'" title="点云转换处理中" description="转换完成后可进入三维工作台。" type="warning" :closable="false" show-icon />
       <el-alert v-else-if="version?.status === 'FAILED'" title="点云转换失败" :description="version.failureReason || '请检查转换任务后重试。'" type="error" :closable="false" show-icon />
       <el-alert v-else-if="version?.status === 'ARCHIVED'" title="教学版本已归档" description="归档版本不可进入三维工作台。" type="info" :closable="false" show-icon />
-      <el-button v-else-if="version?.status === 'READY' || version?.status === 'PUBLISHED'" type="primary" @click="router.push(`/admin/cases/${record.id}/viewer`)">进入三维工作台</el-button>
+      <template v-else-if="version?.status === 'READY' || version?.status === 'PUBLISHED'"><el-button type="primary" @click="router.push(`/admin/cases/${record.id}/viewer`)">进入三维工作台</el-button><el-button @click="router.push(`/admin/cases/${record.id}/objects?versionId=${version.id}`)">对象建档</el-button></template>
     </template>
   </main>
 </template>
