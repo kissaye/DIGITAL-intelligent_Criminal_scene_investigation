@@ -2,7 +2,8 @@ import math
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
+from app.services.object_profiles import validate_profile, normalize_tags
 
 
 class StrictModel(BaseModel):
@@ -64,12 +65,37 @@ class ObjectCreate(StrictModel):
     name: str = Field(min_length=1, max_length=200)
     object_type: ObjectType = Field(alias="objectType")
     description: str = Field(default="", max_length=4000)
+    profile: dict[str, StrictStr] = Field(default_factory=dict)
+    tags: list[StrictStr] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def valid_profile(self):
+        self.profile = validate_profile(self.object_type, self.profile)
+        self.tags = normalize_tags(self.tags)
+        return self
 
 
 class ObjectUpdate(StrictModel):
     name: str = Field(min_length=1, max_length=200)
     object_type: ObjectType = Field(alias="objectType")
     description: str = Field(default="", max_length=4000)
+    profile: dict[str, StrictStr] | None = None
+    tags: list[StrictStr] | None = Field(default=None, max_length=10)
+
+    @field_validator("profile", "tags", mode="before")
+    @classmethod
+    def no_explicit_null(cls, value):
+        if value is None:
+            raise ValueError("请使用空对象或空列表清空档案字段和标签，不接受 null")
+        return value
+
+    @model_validator(mode="after")
+    def valid_profile(self):
+        if self.profile is not None:
+            self.profile = validate_profile(self.object_type, self.profile)
+        if self.tags is not None:
+            self.tags = normalize_tags(self.tags)
+        return self
 
 
 class BindingCreate(StrictModel):
@@ -103,6 +129,9 @@ class ObjectSummary(BaseModel):
 class ObjectData(ObjectSummary):
     case_id: str = Field(serialization_alias="caseId")
     description: str
+    profile: dict[str, str] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    profile_schema_version: int = Field(default=1, serialization_alias="profileSchemaVersion")
     binding_count: int = Field(serialization_alias="bindingCount")
     created_by_id: int = Field(serialization_alias="createdById")
     created_at: datetime = Field(serialization_alias="createdAt")

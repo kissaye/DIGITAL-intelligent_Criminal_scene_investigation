@@ -108,3 +108,16 @@ downloadable for audit history, while all metadata and link mutations return
 前端入口：对象工作台选择档案后，在“对象关系”区域创建、筛选、编辑、解除关系，并查看支撑材料。模拟模式明确禁用关系写入。档案模板、自定义字段、全场景关系图及证据包导出不在 M13.1 范围。
 
 验证：Linux 后端全量 137 项通过，新增 M13.1 专项 5 项通过；前端回归 14 项通过。真实 PostgreSQL 已升级至 0017，浏览器完成单次创建、支撑材料、刷新恢复、编辑、解除持久化及 390px 检查，pageerror 为零。验收使用合成点云对象及演示材料。
+
+## M13.2 分类档案与整理标签
+
+- `GET /api/v1/cases/{caseId}/object-profile-templates` 返回 `schemaVersion / maxTags / maxTagLength / templates`。模板按 `objectType` 列出 `fields: [{ key, label, maxLength }]`，复用场景 READ 权限。
+- PERSON、VEHICLE、ITEM、EQUIPMENT、STRUCTURE、REGION、OTHER 七类预置字段，均选填。档案创建、更新、原子建档绑定和详情返回增加 `profile`（文本字典）、`tags`（字符串列表）及只读 `profileSchemaVersion: 1`。
+- 字段只接受本类型预置键，每值最多 500 字；不接受嵌套对象、数字或布尔。标签最多 10 个，每个 1–32 字，去首尾空白并去重；不写入审计明文。
+- 列表 `keyword` 搜索编号、名称、描述、档案值和标签；`tag` 按完整标签筛选。`sort` 可为 `created_desc / updated_desc / code_asc / name_asc`，支持既有类型、状态、分页筛选；排序用固定白名单。
+- 更新省略 profile/tags 时保留原值，明确传 `{}` / `[]` 才清空；显式 null 返回 422。切换对象类型时若旧字段不适用，返回 422，不能静默丢弃；前端列出保留字段，并提供确认清理操作。
+- OWNER/EDIT 可编辑，READ 与归档档案只读；撤权实时生效。使用既有 SCENE_OBJECT_CREATED/UPDATED 审计，不记录字段值、标签或坐标。材料、对象关系、版本空间绑定保持独立。
+- 迁移 `202612040018` 基于 `202612040017`，增加 scene_objects.profile 和 scene_object_tags；旧档案获得空 profile 和空标签，不改变原有名称、描述和绑定。
+- 模板为第一版预置结构，不是自定义表单设计器；不提供自动身份识别或自动事实推断。Mock 仅演示标签，分类字段使用真实服务端模板。
+
+验证：后端全量 143 passed，M13.2 定向 5 passed（含旧档案升级/降级/再升级保留）；前端 15 passed，Mock/真实模式构建通过。真实 PostgreSQL revision 为 202612040018。浏览器验证建档与字段保存、回车添加标签不提交、刷新恢复、字段编辑、中文字段与完整标签联合查询、编号排序、切换类型保留与 422、390px 无横向溢出，pageerror 为零；使用合成点云和演示档案。

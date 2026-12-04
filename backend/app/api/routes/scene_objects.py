@@ -1,13 +1,15 @@
-from typing import Annotated
+from typing import Annotated, Literal
+from datetime import datetime, UTC
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_request_id, require_admin
 from app.models.case import AuditLog, CaseVersion
-from app.models.scene_object import CaseAccessGrant, ObjectSpatialBinding, SceneObject
+from app.models.scene_object import CaseAccessGrant, ObjectSpatialBinding, SceneObject, SceneObjectTag
+from app.services.object_profiles import PROFILE_TEMPLATES, PROFILE_KEYS, validate_profile
 from app.models.user import User
 from app.schemas.common import APIResponse
 from app.schemas.scene_object import (
@@ -27,10 +29,25 @@ from app.services.case_access import require_case_access, require_version_access
 router = APIRouter(tags=["scene-objects"])
 
 
+def _set_tags(db: Session, object_id: str, tags: list[str]):
+    db.execute(delete(SceneObjectTag).where(SceneObjectTag.object_id == object_id))
+    db.add_all([SceneObjectTag(object_id=object_id, tag=tag) for tag in tags])
+
+
+@router.get("/cases/{case_id}/object-profile-templates")
+def profile_templates(case_id: str, admin: Annotated[User, Depends(require_admin)], db: Annotated[Session, Depends(get_db)],
+                      request_id: Annotated[str, Depends(get_request_id)]):
+    require_case_access(db, case_id, admin)
+    return APIResponse(data={"schemaVersion": 1, "maxTags": 10, "maxTagLength": 32,
+        "templates": [{"objectType": kind, "fields": [{"key": key, "label": label, "maxLength": 500} for key, label in fields]}
+                      for kind, fields in PROFILE_TEMPLATES.items()]}, request_id=request_id)
+
+
 def _object_data(db: Session, item: SceneObject) -> ObjectData:
     count = db.scalar(select(func.count(ObjectSpatialBinding.id)).where(ObjectSpatialBinding.object_id == item.id)) or 0
     return ObjectData(id=item.id, case_id=item.case_id, object_code=item.object_code, name=item.name,
                       object_type=item.object_type, description=item.description or "", status=item.status,
+                      profile=item.profile or {}, tags=list(db.scalars(select(SceneObjectTag.tag).where(SceneObjectTag.object_id == item.id).order_by(SceneObjectTag.tag))),
                       binding_count=count, created_by_id=item.created_by_id, created_at=item.created_at,
                       updated_at=item.updated_at)
 
@@ -72,8 +89,10 @@ def _duplicate(exc: IntegrityError, message: str) -> HTTPException:
 
 @router.get("/cases/{case_id}/objects", response_model=APIResponse[ObjectListData])
 def list_objects(case_id: str, admin: Annotated[User, Depends(require_admin)], db: Annotated[Session, Depends(get_db)],
-                 request_id: Annotated[str, Depends(get_request_id)], keyword: str | None = None,
+                 request_id: Annotated[str, Depends(get_request_id)], keyword: str | None = Query(default=None, max_length=200),
                  object_type: str | None = Query(default=None, alias="objectType"), status_filter: str | None = Query(default=None, alias="status"),
+                 tag: str | None = Query(default=None, min_length=1, max_length=32),
+                 sort: Literal["created_desc", "updated_desc", "code_asc", "name_asc"] = "created_desc",
                  offset: int = Query(default=0, ge=0), limit: int = Query(default=50, ge=1, le=200)):
     _, access_level = require_case_access(db, case_id, admin)
     query = select(SceneObject).where(SceneObject.case_id == case_id)
@@ -81,7 +100,11 @@ def list_objects(case_id: str, admin: Annotated[User, Depends(require_admin)], d
     filters = []
     if keyword:
         term = f"%{keyword.strip()}%"
-        filters.append(or_(SceneObject.object_code.ilike(term), SceneObject.name.ilike(term), SceneObject.description.ilike(term)))
+        matching_tags = select(SceneObjectTag.object_id).where(SceneObjectTag.tag.ilike(term))
+        filters.append(or_(SceneObject.object_code.ilike(term), SceneObject.name.ilike(term), SceneObject.description.ilike(term),
+                           SceneObject.id.in_(matching_tags), *[SceneObject.profile[key].as_string().ilike(term) for key in PROFILE_KEYS]))
+    if tag:
+        filters.append(SceneObject.id.in_(select(SceneObjectTag.object_id).where(SceneObjectTag.tag == tag.strip())))
     if object_type:
         filters.append(SceneObject.object_type == object_type)
     if status_filter:
@@ -89,7 +112,9 @@ def list_objects(case_id: str, admin: Annotated[User, Depends(require_admin)], d
     for condition in filters:
         query, count_query = query.where(condition), count_query.where(condition)
     total = db.scalar(count_query) or 0
-    rows = db.scalars(query.order_by(SceneObject.created_at.desc()).offset(offset).limit(limit)).all()
+    order = {"created_desc": SceneObject.created_at.desc(), "updated_desc": SceneObject.updated_at.desc(),
+             "code_asc": SceneObject.object_code.asc(), "name_asc": SceneObject.name.asc()}[sort]
+    rows = db.scalars(query.order_by(order, SceneObject.id).offset(offset).limit(limit)).all()
     access = {
         "permission": access_level,
         "can_edit": access_level in {"OWNER", "EDIT"},
@@ -103,10 +128,11 @@ def create_object(case_id: str, payload: ObjectCreate, admin: Annotated[User, De
                   db: Annotated[Session, Depends(get_db)], request_id: Annotated[str, Depends(get_request_id)]):
     require_case_access(db, case_id, admin, "EDIT")
     item = SceneObject(case_id=case_id, object_code=payload.object_code, name=payload.name,
-                       object_type=payload.object_type, description=payload.description, created_by_id=admin.id)
+                       object_type=payload.object_type, description=payload.description, profile=payload.profile, created_by_id=admin.id)
     db.add(item)
     try:
         db.flush()
+        _set_tags(db, item.id, payload.tags)
         _audit(db, "SCENE_OBJECT_CREATED", admin, case_id, {"objectId": item.id, "objectCode": item.object_code})
         db.commit(); db.refresh(item)
     except IntegrityError as exc:
@@ -129,7 +155,15 @@ def update_object(object_id: str, payload: ObjectUpdate, admin: Annotated[User, 
     item = db.get(SceneObject, object_id)
     if item is None: raise HTTPException(404, "Scene object not found")
     require_case_access(db, item.case_id, admin, "EDIT"); _active(item)
+    try:
+        profile = validate_profile(payload.object_type, payload.profile if payload.profile is not None else (item.profile or {}))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if payload.tags is not None:
+        _set_tags(db, item.id, payload.tags)
     item.name, item.object_type, item.description = payload.name, payload.object_type, payload.description
+    item.profile = profile
+    item.updated_at = datetime.now(UTC)
     _audit(db, "SCENE_OBJECT_UPDATED", admin, item.case_id, {"objectId": item.id, "objectCode": item.object_code})
     db.commit(); db.refresh(item)
     return APIResponse(data=_object_data(db, item), request_id=request_id)
@@ -210,10 +244,11 @@ def create_object_with_binding(case_id: str, payload: ObjectWithBindingCreate, a
     require_case_access(db, case_id, admin, "EDIT")
     _binding_version(db, payload.binding.case_version_id, case_id)
     obj = SceneObject(case_id=case_id, object_code=payload.object.object_code, name=payload.object.name,
-                      object_type=payload.object.object_type, description=payload.object.description, created_by_id=admin.id)
+                      object_type=payload.object.object_type, description=payload.object.description, profile=payload.object.profile, created_by_id=admin.id)
     db.add(obj)
     try:
         db.flush()
+        _set_tags(db, obj.id, payload.object.tags)
         binding = ObjectSpatialBinding(object_id=obj.id, case_version_id=payload.binding.case_version_id,
                                        geometry=payload.binding.geometry.model_dump(),
                                        viewer_state=payload.binding.viewer_state.model_dump() if payload.binding.viewer_state else None,

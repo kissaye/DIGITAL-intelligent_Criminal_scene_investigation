@@ -39,6 +39,19 @@ test('scene object requests use the final whitelist and atomic endpoint', async 
   assert.deepEqual(Object.keys(requests[2][1]),['geometry','viewerState'])
 })
 
+test('profile and tag writes preserve explicit clears and omit legacy missing values',async()=>{
+  const requests=[],http={get:async(...args)=>{requests.push(args);return {data:{templates:[]}}},put:async(...args)=>{requests.push(args);return {data:{}}}}
+  const source=fs.readFileSync('src/api/sceneObjects.ts','utf8').replaceAll('import.meta.env.VITE_USE_MOCK','"false"')
+  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
+  const exports={};vm.runInNewContext(code,{exports,require:()=>({__esModule:true,default:http,responseData:r=>r.data}),localStorage:{}})
+  const base={id:'o',objectCode:'A',name:'物品',objectType:'ITEM',description:''}
+  await exports.updateObject(base)
+  assert.equal('profile' in requests[0][1],false)
+  await exports.updateObject({...base,profile:{},tags:[],inferred:'bad'})
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1][1])),{name:'物品',objectType:'ITEM',description:'',profile:{},tags:[]})
+  await exports.getProfileTemplates('case');assert.equal(requests[2][0],'/api/v1/cases/case/object-profile-templates')
+})
+
 test('mock overlay bridge checks source, allowed IDs and clears old labels',()=>{
   const handlers={},messages=[],buttons=[]
   const context={viewer:null,mock:true,location:{origin:'http://localhost'},parent:{postMessage:m=>messages.push(m)},setInterval:()=>1,clearInterval:()=>{},addEventListener:(t,h)=>handlers[t]=h,document:{createElement:()=>{const b={style:{},listeners:{},addEventListener(t,h){this.listeners[t]=h},remove(){this.removed=true}};buttons.push(b);return b},body:{appendChild:()=>{}}}}

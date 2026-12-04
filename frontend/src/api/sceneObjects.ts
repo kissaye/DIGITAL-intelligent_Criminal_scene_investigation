@@ -1,5 +1,5 @@
 import http, { responseData } from './http'
-import type { ObjectBinding, ObjectFields, ObjectGeometry, ObjectPage, SceneObject } from '@/types/sceneObject'
+import type { ObjectBinding, ObjectFields, ObjectGeometry, ObjectPage, SceneObject, ObjectProfileTemplates } from '@/types/sceneObject'
 
 export const objectMock = import.meta.env.VITE_USE_MOCK !== 'false'
 const key = 'dici.m11.objects'
@@ -16,11 +16,17 @@ export function geometryPayload(g: ObjectGeometry): ObjectGeometry {
   if (!Object.values(size).every(n => n > 1e-6 && n <= 1000000)) throw new Error('尺寸必须大于 0.000001 且不超过 1000000')
   return { type: 'BOX', center: point(g.center), size, rotation: point(g.rotation) }
 }
-export const objectPayload = (o: ObjectFields) => ({ objectCode: o.objectCode.trim(), name: o.name.trim(), objectType: o.objectType, description: o.description })
+export const objectPayload = (o: ObjectFields) => ({ objectCode: o.objectCode.trim(), name: o.name.trim(), objectType: o.objectType, description: o.description, ...(o.profile!==undefined?{profile:{...o.profile}}:{}), ...(o.tags!==undefined?{tags:[...o.tags]}:{}) })
+export async function getProfileTemplates(caseId:string):Promise<ObjectProfileTemplates>{
+  if(objectMock)return {schemaVersion:1,maxTags:10,maxTagLength:32,templates:[]}
+  return responseData(await http.get(`/api/v1/cases/${caseId}/object-profile-templates`))
+}
 export const bindingPayload = (versionId: string, geometry: ObjectGeometry) => ({ caseVersionId: versionId, geometry: geometryPayload(geometry), viewerState: null })
-export async function listObjects(caseId: string, params: { keyword: string; objectType: string; status: string; offset: number; limit: number }): Promise<ObjectPage> {
+export async function listObjects(caseId: string, params: { keyword: string; objectType: string; status: string; offset: number; limit: number; tag?:string;sort?:string }): Promise<ObjectPage> {
   if (!objectMock) return responseData(await http.get(`/api/v1/cases/${caseId}/objects`, { params }))
-  const items = read().objects.filter(o => o.caseId === caseId && (!params.status || o.status === params.status) && (!params.objectType || o.objectType === params.objectType) && `${o.objectCode} ${o.name} ${o.description}`.includes(params.keyword))
+  const items = read().objects.filter(o => o.caseId === caseId && (!params.status || o.status === params.status) && (!params.objectType || o.objectType === params.objectType) && (!params.tag||o.tags?.includes(params.tag)) && `${o.objectCode} ${o.name} ${o.description} ${Object.values(o.profile||{}).join(' ')} ${(o.tags||[]).join(' ')}`.includes(params.keyword))
+  if(params.sort==='code_asc')items.sort((a,b)=>a.objectCode.localeCompare(b.objectCode))
+  if(params.sort==='name_asc')items.sort((a,b)=>a.name.localeCompare(b.name))
   return { items: items.slice(params.offset, params.offset + params.limit), total: items.length, access: { permission: 'OWNER', canEdit: true, canManageAccess: true } }
 }
 export async function getObject(id: string): Promise<SceneObject> {
@@ -43,7 +49,8 @@ export async function createObject(caseId: string, fields: ObjectFields, geometr
   write(s); return item
 }
 export async function updateObject(item: SceneObject, archive = false): Promise<SceneObject> {
-  if (!objectMock) return responseData(archive ? await http.post(`/api/v1/scene-objects/${item.id}/archive`) : await http.put(`/api/v1/scene-objects/${item.id}`, { name: item.name, objectType: item.objectType, description: item.description }))
+  const {objectCode: _code,...payload}=objectPayload(item)
+  if (!objectMock) return responseData(archive ? await http.post(`/api/v1/scene-objects/${item.id}/archive`) : await http.put(`/api/v1/scene-objects/${item.id}`, payload))
   const s = read(); const index = s.objects.findIndex(o => o.id === item.id); s.objects[index] = { ...item, status: archive ? 'ARCHIVED' : item.status }; write(s); return s.objects[index]
 }
 export async function saveBinding(objectId: string, versionId: string, geometry: ObjectGeometry, existing?: string): Promise<void> {
