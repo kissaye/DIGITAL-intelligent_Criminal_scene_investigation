@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     storage_root: str = "./storage"
     max_upload_size_bytes: int = 1073741824
+    evidence_max_upload_size_bytes: int = 52428800
     pdal_path: str = "pdal"
     potree_converter_path: str = "PotreeConverter"
     conversion_timeout_seconds: int = 3600

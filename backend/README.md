@@ -65,3 +65,30 @@ returned by student or teacher endpoints.
 `binding` object. Both rows and their audit entries commit in one transaction;
 invalid versions, cross-case versions, or uniqueness conflicts leave no object
 record behind.
+
+## M12 controlled evidence materials
+
+M12 stores ordinary scene materials separately from the point-cloud conversion
+`files` table. The default evidence limit is 50 MiB and can be changed with
+`EVIDENCE_MAX_UPLOAD_SIZE_BYTES`.
+
+`POST /api/v1/cases/{caseId}/materials` uses multipart fields `upload`,
+`materialCode`, `title`, `category`, `description`, `source`, `materialDate`,
+`initialObjectId`, and `relationNote`. The last five are optional; an empty
+`materialDate` or `initialObjectId` is treated as null. Non-empty dates use
+`YYYY-MM-DD`. Uploading with `initialObjectId` creates the material and object
+link in one database transaction. Validation or database failure removes only
+the newly written controlled file.
+
+Supported formats are PDF, JPEG, PNG, DOCX, and XLSX. The server streams the
+upload while hashing, ignores the claimed client MIME, and validates both the
+extension and file structure. OOXML validation inspects the ZIP directory and
+main package content type without extracting files, with limits on entry count,
+expanded size, entry size, and compression ratio.
+
+Content is never exposed as a static URL. An authorized administrator requests
+`GET /api/v1/materials/{materialId}/content` with the normal Bearer token on
+every access. PDF/images use `inline`; DOCX/XLSX use `attachment`. Responses set
+`nosniff` and `private, no-store`. Archived materials remain readable and
+downloadable for audit history, while all metadata and link mutations return
+409. Material/object link lists are paginated and never expose `storage_key`.

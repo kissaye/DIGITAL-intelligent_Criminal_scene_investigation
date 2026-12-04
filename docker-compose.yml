@@ -22,6 +22,7 @@ services:
       DATABASE_URL: postgresql+psycopg://criminal_scene:criminal_scene_dev@db:5432/criminal_scene
       REDIS_URL: redis://redis:6379/0
       STORAGE_ROOT: /app/storage
+      EVIDENCE_MAX_UPLOAD_SIZE_BYTES: ${EVIDENCE_MAX_UPLOAD_SIZE_BYTES:-52428800}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-docker-development-only-change-before-deployment}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       PDAL_PATH: /opt/conda/bin/pdal

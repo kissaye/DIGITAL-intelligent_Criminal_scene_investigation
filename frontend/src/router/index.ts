@@ -5,6 +5,7 @@ import { homeRouteForRoles } from '@/utils/auth'
 
 const routes: RouteRecordRaw[] = [
   { path: '/admin/cases/:caseId/objects', name: 'admin-scene-objects', component: () => import('@/views/SceneObjectsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN'], fullscreen: true } },
+  { path: '/admin/cases/:caseId/materials', name: 'admin-case-materials', component: () => import('@/views/MaterialsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN'] } },
   { path: '/', redirect: '/login' },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { guestOnly: true } },
   { path: '/admin', name: 'admin', component: () => import('@/components/AdminProductHome.vue'), meta: { requiresAuth: true, roles: ['ADMIN'], productPage: true } },
