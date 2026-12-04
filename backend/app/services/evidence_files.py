@@ -131,13 +131,17 @@ def validate_file(path: Path, suffix: str) -> str:
         head = stream.read(16)
         stream.seek(max(path.stat().st_size - 64, 0))
         tail = stream.read(64)
+    if suffix == ".png" and head.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, '文件名为 PNG，但实际内容是 JPEG 图片。请用图片软件“另存为” PNG 或 JPEG 后重新上传。')
+    if suffix in {".jpg", ".jpeg"} and head.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(400, '文件名为 JPEG，但实际内容是 PNG 图片。请用图片软件“另存为” PNG 或 JPEG 后重新上传。')
     if suffix == ".pdf" and (not head.startswith(b"%PDF-") or b"%%EOF" not in tail):
         raise HTTPException(400, "Invalid PDF file structure")
     if suffix in {".jpg", ".jpeg"} and (not head.startswith(b"\xff\xd8\xff") or not tail.endswith(b"\xff\xd9")):
-        raise HTTPException(400, "Invalid JPEG file structure")
+        raise HTTPException(400, 'JPEG 图片内容不完整或结束标记异常，请用图片软件重新另存为后上传。')
     png_end = b"\x00\x00\x00\x00IEND\xaeB`\x82"
     if suffix == ".png" and (not head.startswith(b"\x89PNG\r\n\x1a\n") or not tail.endswith(png_end)):
-        raise HTTPException(400, "Invalid PNG file structure")
+        raise HTTPException(400, 'PNG 图片内容不完整或结构异常，请用图片软件重新另存为后上传。')
     return ALLOWED_FILES[suffix]
 
 

@@ -100,6 +100,16 @@ def form(code="MAT-001", **changes):
     return data
 
 
+def test_image_extension_mismatch_has_actionable_error(env):
+    client, _, headers, _, _ = env
+    wrong_png = upload(client, headers, jpeg(), "wrong.png", "WRONG-PNG")
+    assert wrong_png.status_code == 400 and "实际内容是 JPEG" in wrong_png.text
+    wrong_jpeg = upload(client, headers, png(), "wrong.jpg", "WRONG-JPG")
+    assert wrong_jpeg.status_code == 400 and "实际内容是 PNG" in wrong_jpeg.text
+    trailing = upload(client, headers, jpeg() + b"extra-data", "trailing.jpg", "TRAILING-JPG")
+    assert trailing.status_code == 400 and "结束标记异常" in trailing.text
+
+
 def upload(client, headers, content=pdf(), name="sample.pdf", code="MAT-001", **changes):
     return client.post(f"/api/v1/cases/{CASE1}/materials", headers=headers("m12-owner"), data=form(code, **changes), files={"upload": (name, content, "application/x-fake")})
 
