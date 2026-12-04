@@ -92,3 +92,19 @@ every access. PDF/images use `inline`; DOCX/XLSX use `attachment`. Responses set
 `nosniff` and `private, no-store`. Archived materials remain readable and
 downloadable for audit history, while all metadata and link mutations return
 409. Material/object link lists are paginated and never expose `storage_key`.
+# M13.1 对象关系
+
+场景对象档案新增人工、有方向的关系，类型为 `ASSOCIATED / OWNERSHIP / CONTAINS / CONTACT / OTHER`。这是使用者的整理记录，不由算法推断责任或事实。关系属于案例，不随点云转换复制；对象的版本空间绑定沿用 M11。
+
+- `GET /api/v1/cases/{caseId}/object-relations`：`objectId` 查入向和出向关系；支持 `keyword / relationType / offset / limit`。返回 `{ items, total, access }`。
+- `POST /api/v1/cases/{caseId}/object-relations`：`sourceObjectId / targetObjectId / relationType / description / materialIds`，成功 201。
+- `PUT /api/v1/object-relations/{id}`：只更新类型、说明和支撑材料，不能重定向端点。
+- `DELETE /api/v1/object-relations/{id}`：解除关系，不删除对象、材料或对象材料关联。
+
+同案例两个不同活动对象才可创建关系；同方向同类型唯一，反向关系独立。跨案例对象/材料、自关联、重复材料 ID 返回 422；重复关系、归档对象写入、新增归档支撑材料返回 409。关系更新允许保留已归档支撑材料作为历史。OWNER/EDIT 可写，READ 只读，非授权管理员、教师和学生 403。每次请求重新鉴权，审计事件为 `OBJECT_RELATION_CREATED / UPDATED / DELETED`（完整前缀均为 `OBJECT_RELATION_`）。
+
+迁移 `202612040017` 基于 `202611270016`，新增 `object_relations / object_relation_materials`；支持升级、降级。支撑材料通过 M12 的 Bearer 内容接口读取，不返回服务器路径。
+
+前端入口：对象工作台选择档案后，在“对象关系”区域创建、筛选、编辑、解除关系，并查看支撑材料。模拟模式明确禁用关系写入。档案模板、自定义字段、全场景关系图及证据包导出不在 M13.1 范围。
+
+验证：Linux 后端全量 137 项通过，新增 M13.1 专项 5 项通过；前端回归 14 项通过。真实 PostgreSQL 已升级至 0017，浏览器完成单次创建、支撑材料、刷新恢复、编辑、解除持久化及 390px 检查，pageerror 为零。验收使用合成点云对象及演示材料。
